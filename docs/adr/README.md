@@ -14,6 +14,7 @@ one decision per ADR. Follows the `trellis-node/docs/adr` convention.
 | --- | --- | --- |
 | [0001](./0001-embedded-authoring-copilot.md) | Embedded authoring copilot | Copilot returns `DurablePatch[]`; client applies via the existing live-apply + undo + persist loop; shared tool library behind both `/api/copilot/*` routes and the world-author MCP server (**proposed**) |
 | [0002](./0002-asset-storage-registry.md) | Asset storage — registry + relay | `trellis-blob:<sha256>` stays the only ref in world docs; GitHub registry maps hash → URL (metadata in git, bytes in Releases); relay is ingest + cache; sync resolver chain local → registry → relay (**proposed**) |
+| [0003](./0003-cloud-durable-source-and-conformance.md) | Durable tier — cloud graph blob + conformance | A world's durable graph may live as one JSON blob in a PocketHost-style collection behind `WorldSource`; adopt the conformance model (pinned revision, declared overlays, findings); not the CMS collection compile, never realtime state (**proposed**) |
 
 ## Relationship to this repo's other docs
 
