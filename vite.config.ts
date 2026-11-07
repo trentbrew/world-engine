@@ -3,10 +3,14 @@ import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
-import { museumGamesCatalogPlugin } from './src/lib/engine/gamesCatalogPlugin';
+import { museumGamesCatalogPlugin } from './src/lib/engine/gamesCatalogPlugin.ts';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const patchedInitRapier = path.resolve(root, 'src/lib/engine/physics/initRapier.svelte.ts');
+const awaitClientDepsEnabled = process.env.VITE_AWAIT_CLIENT_DEPS === '1';
+const warmupConfig = process.env.VITE_WARMUP === '1'
+	? { clientFiles: ['./src/app.css'], ssrFiles: ['./src/routes/+layout.svelte', './src/routes/+page.svelte'] }
+	: undefined;
 
 /** Inject WebMCP origin-trial token at build when `VITE_WEBMCP_ORIGIN_TRIAL_TOKEN` is set. */
 function webmcpOriginTrial(): Plugin {
@@ -38,10 +42,42 @@ function rapierInitPatch(): Plugin {
 	};
 }
 
+/**
+ * Vite prints "ready" before client dep pre-bundling finishes. SvelteKit SSR
+ * fetchModule uses a 60s default transport timeout — requests that land during
+ * `[optimizer] bundling dependencies...` return 500 until the runner is restarted.
+ */
+function awaitClientDeps(): Plugin {
+	return {
+		name: 'await-client-deps',
+		configureServer(server) {
+			let ready: Promise<void> = Promise.resolve();
+			server.httpServer?.once('listening', () => {
+				const opt = server.environments.client.depsOptimizer;
+				ready = (async () => {
+					await opt?.init();
+					if (opt?.scanProcessing) await opt.scanProcessing;
+				})();
+			});
+			return () => {
+				server.middlewares.use(async (_req, _res, next) => {
+					try {
+						await ready;
+						next();
+					} catch (err) {
+						next(err as Error);
+					}
+				});
+			};
+		}
+	};
+}
+
 export default defineConfig({
 	plugins: [
 		webmcpOriginTrial(),
 		rapierInitPatch(),
+		...(awaitClientDepsEnabled ? [awaitClientDeps()] : []),
 		museumGamesCatalogPlugin(root),
 		tailwindcss(),
 		sveltekit()
@@ -60,6 +96,9 @@ export default defineConfig({
 		// Nuxt (and other Vite apps) default HMR to :24678 — when that port is taken,
 		// SvelteKit SSR's fetchModule transport hangs until a 60s timeout (blank/500 load).
 		hmr: { port: Number(process.env.VITE_HMR_PORT ?? 9293) },
+		// Cold Tailwind + dep optimize can exceed 60s on a busy machine; SSR uses this channel.
+		ws: { timeout: Number(process.env.VITE_WS_TIMEOUT ?? 180_000) },
+		warmup: warmupConfig,
 		// Trellis writes ops/blobs here continuously; without this the dev watcher
 		// (and the preview harness, which merges this config) full-reloads in a loop.
 		watch: { ignored: ['**/.trellis/**'] },
