@@ -17,6 +17,9 @@
  *
  * App: the build bakes VITE_RELAY_URL / VITE_RELAY_HTTP in at build time; without
  * them production silently falls back to BroadcastChannel (same-browser tabs only).
+ * The app is built locally (adapter-vercel → .vercel/output) with those vars set, then
+ * uploaded with `vercel deploy --prebuilt`, so Vercel never runs its own install.
+ * The vars are also stored on the project (production + preview) for remote builds.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -28,7 +31,10 @@ const root = resolve(__dirname, '..');
 const relayDir = join(root, 'relay');
 
 const WRANGLER = ['--allow-build=esbuild', '--allow-build=workerd', 'dlx', 'wrangler@4.158.0'];
-const VERCEL_PROJECT = 'museum';
+// The Vercel CLI isn't installed globally; pin it like wrangler.
+const VERCEL = ['--allow-build=esbuild', 'dlx', 'vercel@65.12.1'];
+// Renamed from "museum" in the Vercel dashboard; .vercel/project.json links it by id.
+const VERCEL_PROJECT = 'play.brew.build';
 
 const flags = new Set(process.argv.slice(2).filter((a) => a.startsWith('--')));
 const stub = flags.has('--stub');
@@ -80,15 +86,24 @@ function configureApp(url) {
 	console.log(`  VITE_RELAY_HTTP=${http}`);
 	if (stub) return;
 
-	run('vercel', ['link', '--yes', '--project', VERCEL_PROJECT], { stdio: 'inherit' });
+	run('pnpm', [...VERCEL, 'link', '--yes', '--project', VERCEL_PROJECT], { stdio: 'inherit' });
 	for (const [name, value] of [
 		['VITE_RELAY_URL', ws],
 		['VITE_RELAY_HTTP', http]
 	]) {
-		run('vercel', ['env', 'add', name, 'production', '--value', value, '--force', '--yes'], { stdio: 'inherit' });
+		run(
+			'pnpm',
+			[...VERCEL, 'env', 'add', name, '--environment', 'production,preview', '--value', value, '--no-sensitive', '--force', '--yes'],
+			{ stdio: 'inherit' }
+		);
 	}
-	console.log('\n=== Deploying app (production) ===');
-	run('vercel', ['deploy', '--prod', '--yes'], { stdio: 'inherit' });
+	console.log('\n=== Building app (relay URL baked in) ===');
+	run('pnpm', ['build'], {
+		stdio: 'inherit',
+		env: { ...process.env, VITE_RELAY_URL: ws, VITE_RELAY_HTTP: http }
+	});
+	console.log('\n=== Deploying app (production, prebuilt) ===');
+	run('pnpm', [...VERCEL, 'deploy', '--prebuilt', '--prod', '--yes'], { stdio: 'inherit' });
 }
 
 // ---------------------------------------------------------------------------
