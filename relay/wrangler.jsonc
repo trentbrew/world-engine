@@ -12,7 +12,10 @@
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayRoom"] }],
 
 	// Content-addressed blob store (`/blob/<sha256>`), replaces the relay's disk BlobStore.
-	"r2_buckets": [{ "binding": "BLOBS", "bucket_name": "trellis-blobs" }],
+	// Off until R2 is enabled on the account: enable R2 in the dashboard,
+	// `wrangler r2 bucket create trellis-blobs`, uncomment, `pnpm relay:types`, redeploy.
+	// Without it, /blob answers 503 blob_store_disabled; realtime is unaffected.
+	// "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "trellis-blobs" }],
 
 	"vars": {
 		// Matches trellis DEFAULT_MAX_BLOB_BYTES (64 MiB).

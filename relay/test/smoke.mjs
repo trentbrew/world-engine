@@ -83,7 +83,15 @@ async function closeAll(...peers) {
 }
 
 // ── blobs ──────────────────────────────────────────────────────────────────
-{
+// A Worker deployed without an R2 bucket answers 503 blob_store_disabled; check
+// that, then skip the blob contract instead of failing it.
+const probe = await fetch(`${base}/blob`);
+const blobsEnabled = probe.status !== 503;
+if (!blobsEnabled) {
+	const body = await probe.json().catch(() => ({}));
+	check('no R2 bound → /blob 503 blob_store_disabled', body.error === 'blob_store_disabled', JSON.stringify(body));
+	console.log('     (blob contract skipped: no R2 bucket bound)');
+} else {
 	const bytes = new TextEncoder().encode(`trellis relay smoke ${run} `.repeat(40));
 	const expected = createHash('sha256').update(bytes).digest('hex');
 

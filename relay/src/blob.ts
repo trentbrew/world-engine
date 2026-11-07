@@ -12,6 +12,10 @@
  *
  * Meta lives on the R2 object (customMetadata + httpMetadata.contentType).
  * R2 metadata is per-write, so a meta update rewrites the object; those are rare.
+ *
+ * The R2 binding is optional: with no `BLOBS` bucket bound (R2 not enabled on the
+ * account yet), every `/blob` route answers 503 `blob_store_disabled` and the
+ * realtime relay keeps working.
  */
 
 const HASH_RE = /^[a-f0-9]{64}$/;
@@ -27,6 +31,13 @@ export const BLOB_CORS: Record<string, string> = {
 };
 
 type BlobMeta = { name?: string; contentType?: string; uploadedAt?: number };
+
+/** Env once we know a bucket is bound (the generated Env only has BLOBS when wrangler.jsonc binds it). */
+type BlobEnv = Env & { BLOBS: R2Bucket };
+
+export function hasBlobStore(env: Env): env is BlobEnv {
+	return Boolean((env as Partial<BlobEnv>).BLOBS);
+}
 
 const key = (hash: string) => `blobs/${hash}`;
 
@@ -61,7 +72,7 @@ function mergeMeta(prev: BlobMeta, next: BlobMeta): BlobMeta {
 	};
 }
 
-async function writeObject(env: Env, hash: string, body: ArrayBuffer, meta: BlobMeta) {
+async function writeObject(env: BlobEnv, hash: string, body: ArrayBuffer, meta: BlobMeta) {
 	const customMetadata: Record<string, string> = {};
 	if (meta.name) customMetadata.name = meta.name;
 	if (meta.uploadedAt) customMetadata.uploadedAt = String(meta.uploadedAt);
@@ -72,13 +83,13 @@ async function writeObject(env: Env, hash: string, body: ArrayBuffer, meta: Blob
 	});
 }
 
-function authorized(request: Request, env: Env): boolean {
+function authorized(request: Request, env: BlobEnv): boolean {
 	const token = env.BLOB_WRITE_TOKEN;
 	if (!token) return true;
 	return request.headers.get('Authorization') === `Bearer ${token}`;
 }
 
-function maxBytes(env: Env): number {
+function maxBytes(env: BlobEnv): number {
 	const n = Number(env.MAX_BLOB_BYTES);
 	return Number.isFinite(n) && n > 0 ? n : 64 * 1024 * 1024;
 }
@@ -117,7 +128,7 @@ function parseByteRange(header: string, size: number): { start: number; end: num
 	return { start, end };
 }
 
-async function putBlob(request: Request, env: Env): Promise<Response> {
+async function putBlob(request: Request, env: BlobEnv): Promise<Response> {
 	if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
 	const limit = maxBytes(env);
 	const declared = Number(request.headers.get('content-length'));
@@ -149,7 +160,7 @@ async function putBlob(request: Request, env: Env): Promise<Response> {
 	return json({ hash }, 201, { etag: `"${hash}"` });
 }
 
-async function listBlobs(env: Env): Promise<Response> {
+async function listBlobs(env: BlobEnv): Promise<Response> {
 	const blobs: Array<{ hash: string; size: number } & BlobMeta> = [];
 	let cursor: string | undefined;
 	do {
@@ -162,13 +173,13 @@ async function listBlobs(env: Env): Promise<Response> {
 	return json({ blobs });
 }
 
-async function getMeta(env: Env, hash: string): Promise<Response> {
+async function getMeta(env: BlobEnv, hash: string): Promise<Response> {
 	const obj = await env.BLOBS.head(key(hash));
 	if (!obj) return json({ error: 'not_found', hash }, 404);
 	return json({ hash, ...metaOf(obj) });
 }
 
-async function putMeta(request: Request, env: Env, hash: string): Promise<Response> {
+async function putMeta(request: Request, env: BlobEnv, hash: string): Promise<Response> {
 	if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
 	const obj = await env.BLOBS.get(key(hash));
 	if (!obj) return json({ error: 'not_found', hash }, 404);
@@ -191,7 +202,7 @@ async function putMeta(request: Request, env: Env, hash: string): Promise<Respon
 	return json({ hash, ...merged });
 }
 
-async function getBlob(request: Request, env: Env, hash: string, headOnly: boolean): Promise<Response> {
+async function getBlob(request: Request, env: BlobEnv, hash: string, headOnly: boolean): Promise<Response> {
 	const inm = request.headers.get('if-none-match');
 	if (!headOnly && inm && etagMatches(inm, hash)) {
 		return empty(304, { etag: `"${hash}"`, 'cache-control': IMMUTABLE });
@@ -239,6 +250,7 @@ export async function handleBlob(request: Request, env: Env, path: string): Prom
 	if (path !== '/blob' && !path.startsWith('/blob/')) return null;
 	const method = request.method;
 	if (method === 'OPTIONS') return empty(204);
+	if (!hasBlobStore(env)) return json({ error: 'blob_store_disabled', reason: 'no R2 bucket bound' }, 503);
 
 	if (path === '/blob') {
 		if (method === 'GET') return listBlobs(env);

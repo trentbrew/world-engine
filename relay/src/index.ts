@@ -10,7 +10,7 @@
  * `createRealtimeRelay`), so clients only swap the base URL:
  *   VITE_RELAY_URL=wss://<host>/rt   VITE_RELAY_HTTP=https://<host>
  */
-import { handleBlob } from './blob';
+import { handleBlob, hasBlobStore } from './blob';
 
 export { RelayRoom } from './room';
 
@@ -38,7 +38,12 @@ export default {
 		const path = url.pathname;
 
 		if (path === '/' || path === '/health') {
-			return Response.json({ ok: true, service: 'trellis-relay', rt: RT_PATH, blob: '/blob' });
+			return Response.json({
+				ok: true,
+				service: 'trellis-relay',
+				rt: RT_PATH,
+				blob: hasBlobStore(env) ? '/blob' : null
+			});
 		}
 
 		const blob = await handleBlob(request, env, path);

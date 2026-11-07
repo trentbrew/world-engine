@@ -39,18 +39,29 @@ PW_BASE_URL=http://localhost:4173 PW_RELAY_URL=ws://localhost:8787/rt PW_RELAY_B
 
 Playwright 1.52 hangs on Node 24. Run it under Node 22 (`.nvmrc`).
 
-## First deploy checklist
+## Deploy
 
-1. Make sure R2 is enabled on the account. Then `wrangler r2 bucket create trellis-blobs`
+**Live:** `https://trellis-relay.tbrew1023.workers.dev` (deployed 2026-11-06, realtime only:
+R2 is not enabled on the account yet, so `/blob` answers 503 `blob_store_disabled` and the
+health check reports `"blob": null`).
+
+1. Use a token with **Workers Scripts: Edit** (plus **Workers R2 Storage: Edit** once blobs are on), set as `CLOUDFLARE_API_TOKEN`.
+2. `pnpm relay:deploy` → `https://trellis-relay.<subdomain>.workers.dev`
+3. Build the app with `VITE_RELAY_URL=wss://<host>/rt` and `VITE_RELAY_HTTP=https://<host>`
+   (`just deploy --app-only` with `RELAY_URL=https://<host>` does this for Vercel).
+4. Before redeploying, test the live site with `?relay=wss://<host>/rt`. The production bundle already honors it.
+
+**Turning on the blob store:**
+
+1. Enable R2 in the Cloudflare dashboard, then `wrangler r2 bucket create trellis-blobs`
    (or `cf-admin r2 create trellis-blobs`).
-2. Use a token with **Workers Scripts: Edit** and **Workers R2 Storage: Edit**, set as `CLOUDFLARE_API_TOKEN`.
+2. Uncomment `r2_buckets` in `wrangler.jsonc`, run `pnpm relay:types`, then `pnpm relay:deploy`.
 3. Optional: `wrangler secret put BLOB_WRITE_TOKEN` to gate blob writes behind
    `Authorization: Bearer <token>`. Without it, writes are open, which matches the local relay. Note that
    the in-browser asset import (`src/lib/assets/catalog.ts`) doesn't send a token.
-4. `pnpm relay:deploy` → `https://trellis-relay.<subdomain>.workers.dev`
-5. Build the app with `VITE_RELAY_URL=wss://<host>/rt` and `VITE_RELAY_HTTP=https://<host>`
-   (`just deploy --app-only` with `RELAY_URL=https://<host>` does this for Vercel).
-6. Before redeploying, test the live site with `?relay=wss://<host>/rt`. The production bundle already honors it.
+
+`pnpm test:relay <url>` runs the full 26-check contract when a bucket is bound, and the
+realtime checks plus the 503 check when it isn't.
 
 Later: give it a custom domain once the zone is on Cloudflare, and move this Worker into
 `trellis` (next to `createRealtimeRelay`) so it's the canonical self-host target. That's
