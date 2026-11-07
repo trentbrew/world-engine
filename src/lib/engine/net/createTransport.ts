@@ -92,6 +92,11 @@ export async function resolveTransport(room: string): Promise<ResolvedTransport>
 		return { transport: relay, kind: 'relay' };
 	}
 
+	// Only reachable in a production build with no VITE_RELAY_URL: say so, because
+	// "multiplayer works in two tabs but not across machines" is otherwise silent.
+	console.warn(
+		'[net] no relay configured (VITE_RELAY_URL unset at build) — multiplayer is same-browser only. Add ?relay=wss://<host>/rt to override.'
+	);
 	return { transport: new BroadcastChannelTransport(), kind: 'local' };
 }
 

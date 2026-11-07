@@ -8,6 +8,9 @@
 	"scripts": {
 		"dev": "node scripts/vite-dev.mjs",
 		"dev:relay": "node scripts/relay.mjs",
+		"relay:dev": "cd relay && pnpm --allow-build=esbuild --allow-build=workerd dlx wrangler@4.158.0 dev --port 8787",
+		"relay:types": "cd relay && pnpm --allow-build=esbuild --allow-build=workerd dlx wrangler@4.158.0 types",
+		"relay:deploy": "node scripts/deploy.mjs --relay-only",
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
@@ -43,6 +46,7 @@
 		"test:e2e": "node scripts/test-e2e.mjs",
 		"test:e2e:cold": "PW_COLD=1 node scripts/test-e2e.mjs",
 		"test:relay-blob": "node scripts/relay-blob-smoke.mjs",
+		"test:relay": "node relay/test/smoke.mjs",
 		"test:mesh-ref-blob": "tsx scripts/mesh-ref-blob-smoke.ts",
 		"test:plugins": "tsx --tsconfig .svelte-kit/tsconfig.json scripts/plugins-smoke.ts",
 		"games:catalog": "tsx -e \"import { writeGamesCatalog } from './src/lib/engine/gamesCatalogPlugin.ts'; writeGamesCatalog(process.cwd())\""

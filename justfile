@@ -137,8 +137,8 @@ run vite_port=vite_port trellis_port=trellis_port relay_port=relay_port:
 
     wait
 
-# One-command production deploy: Trellis sprite (durable DB + realtime relay)
-# then Vercel. See scripts/deploy.mjs. `just deploy --stub` is a dry run.
+# One-command production deploy: Trellis relay (Cloudflare Worker, relay/) then
+# the app. See scripts/deploy.mjs. `just deploy --stub` is a dry run.
 deploy *args:
     #!/usr/bin/env bash
     set -euo pipefail

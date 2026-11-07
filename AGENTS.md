@@ -23,6 +23,9 @@ pnpm dev                      # default world (static/games/terrain.jsonld)
 
 pnpm dev:relay                # Trellis realtime relay on :8231 (cross-client)
 # open ?net=relay on two browsers (same ?room= / ?game=)
+pnpm relay:dev                # the Cloudflare relay Worker locally on :8787
+# open ?relay=ws://localhost:8787/rt on two browsers
+pnpm test:relay [url]         # relay contract smoke (default :8787; pass :8231 for the Node relay)
 
 pnpm import:sketchfab -- --search "low poly tree" --import-first
 # SKETCHFAB_API_KEY in root .env (see .env.example). pnpm dev / just run load
@@ -36,21 +39,26 @@ BroadcastChannel), `?durable=trellis` (persist durable edits via Trellis —
 requires `just run` or `trellis db serve` on :8230), `?trellis=<url>` (Trellis
 server, default `http://localhost:8230` via Vite proxy at `/trellis-db`).
 
-**Production (Vercel):** static worlds and BroadcastChannel multiplayer work out
-of the box. `?durable=trellis` is **dev/local only** until a hosted Trellis
-backend is wired (see TRL-40). For cross-machine MP on Vercel, point
-`VITE_RELAY_URL` at the live relay sprite at build time.
+**Production:** static worlds and BroadcastChannel multiplayer work out of the
+box — but BroadcastChannel is **same-browser only**. Cross-machine MP needs
+`VITE_RELAY_URL` / `VITE_RELAY_HTTP` baked in at build time; without them the
+build silently stays local (the cause of the 2026-11 "MP broken across
+machines" report). `?durable=trellis` is **dev/local only** until a hosted
+Trellis backend is wired (see TRL-40).
 
-**Live sprite:** `fractals-demo-0610` — `https://fractals-demo-0610-bnsoz.sprites.app`
-(the shared Trellis deploy target, also used by
-`~/TURTLE/Projects/trellis/fractal-playground`). It runs the `trellis-db` service
-(durable TurtleDB room, `:8080`); the realtime relay (`/rt` WebSocket + `/blob`
-content-addressed store) is added as a second service on the same sprite.
+**Hosted relay:** `relay/` — Cloudflare Worker `trellis-relay`, one Durable
+Object per room plus R2 for blobs; same `/rt/<room>` + `/blob/<sha256>`
+contract as `scripts/relay.mjs`, room-agnostic so any Trellis app can share it.
+Deploy with `just deploy` (relay → app; `--stub` is a dry run). See
+[relay/README.md](relay/README.md).
 
 ```env
-VITE_RELAY_URL=wss://fractals-demo-0610-bnsoz.sprites.app/rt
-VITE_RELAY_HTTP=https://fractals-demo-0610-bnsoz.sprites.app
+VITE_RELAY_URL=wss://<relay-host>/rt
+VITE_RELAY_HTTP=https://<relay-host>
 ```
+
+Sprites (`*.sprites.app`) is retired for everything Trellis (2026-11); do not
+add new sprite targets.
 
 ---
 

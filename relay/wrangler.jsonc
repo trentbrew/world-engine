@@ -1,0 +1,25 @@
+{
+	// Trellis realtime relay on Cloudflare — the hosted twin of `createRealtimeRelay`
+	// (trellis/server). Room-agnostic: any Trellis app connects to /rt/<room>.
+	"name": "trellis-relay",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-10-01",
+
+	// One Durable Object per room (`idFromName(room)`): single-writer fan-out.
+	"durable_objects": {
+		"bindings": [{ "name": "ROOMS", "class_name": "RelayRoom" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayRoom"] }],
+
+	// Content-addressed blob store (`/blob/<sha256>`), replaces the relay's disk BlobStore.
+	"r2_buckets": [{ "binding": "BLOBS", "bucket_name": "trellis-blobs" }],
+
+	"vars": {
+		// Matches trellis DEFAULT_MAX_BLOB_BYTES (64 MiB).
+		"MAX_BLOB_BYTES": "67108864"
+	},
+	// Optional secret: `wrangler secret put BLOB_WRITE_TOKEN` gates PUTs behind
+	// `Authorization: Bearer <token>`. Unset = open writes (local-relay parity).
+
+	"observability": { "enabled": true }
+}
