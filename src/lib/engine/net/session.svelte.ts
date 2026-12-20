@@ -88,6 +88,8 @@ class NetSession {
 	connected = $state(false);
 	/** Active transport — `relay` syncs across browsers; `local` is same-browser tabs only. */
 	transportKind = $state<'local' | 'relay'>('local');
+	/** False while the relay socket is down and being retried. */
+	online = $state(true);
 	/** Other peers → last-seen timestamp. */
 	peers = $state<Record<string, number>>({});
 	/** Explicit entity ownership (entityId → ownerClientId). */
@@ -160,6 +162,8 @@ class NetSession {
 		this.#transport = transport;
 		this.transportKind = kind;
 		transport.connect(room);
+		this.online = true;
+		transport.onStatus?.((online) => (this.online = online));
 		this.#unsub = transport.onMessage((data) => this.#receive(data as NetMessage));
 		this.connected = true;
 		collab.setClientId(this.clientId);
@@ -233,6 +237,7 @@ class NetSession {
 		this.#transport = null;
 		this.connected = false;
 		this.transportKind = 'local';
+		this.online = true;
 		if (this.#myPlayerId) world.despawn(this.#myPlayerId);
 		this.#myPlayerId = null;
 		world.localPlayerId = null;

@@ -16,6 +16,9 @@ import type { NetTransport } from './transport';
 
 const DEFAULT_RELAY_URL = 'ws://localhost:8231/rt';
 const RECONNECT_MS = 1500;
+/** Superseded by the next tick, so not worth queueing while the socket is down. */
+const DROP_WHILE_OFFLINE = new Set(['state', 'presence', 'ping']);
+const OUTBOX_LIMIT = 500;
 
 function toWsUrl(url: string): string {
 	if (url.startsWith('http://')) return 'ws://' + url.slice(7);
@@ -30,6 +33,7 @@ export class RelayTransport implements NetTransport {
 	#ws: WebSocket | null = null;
 	#handlers = new Set<(data: unknown) => void>();
 	#readyHandlers = new Set<() => void>();
+	#statusHandlers = new Set<(online: boolean) => void>();
 	#outbox: unknown[] = [];
 	#closed = false;
 	#reconnectTimer = 0;
@@ -40,6 +44,11 @@ export class RelayTransport implements NetTransport {
 	}
 
 	connect(room: string) {
+		// The probe in resolveTransport connects first and the session connects again;
+		// a second socket would deliver every peer message twice.
+		if (!this.#closed && this.#ws && this.#room === room) return;
+		clearTimeout(this.#reconnectTimer);
+		this.#ws?.close();
 		this.#room = room;
 		this.#closed = false;
 		this.#open();
@@ -50,10 +59,13 @@ export class RelayTransport implements NetTransport {
 		const ws = new WebSocket(`${this.#base}/world:${this.#room}`);
 		this.#ws = ws;
 		ws.addEventListener('open', () => {
+			if (this.#ws !== ws) return;
 			this.#flushOutbox();
+			for (const handler of this.#statusHandlers) handler(true);
 			for (const handler of this.#readyHandlers) handler();
 		});
 		ws.addEventListener('message', (event: MessageEvent) => {
+			if (this.#ws !== ws) return;
 			let data: unknown;
 			try {
 				data = JSON.parse(event.data);
@@ -63,7 +75,9 @@ export class RelayTransport implements NetTransport {
 			for (const handler of this.#handlers) handler(data);
 		});
 		ws.addEventListener('close', () => {
-			if (this.#ws === ws) this.#ws = null;
+			if (this.#ws !== ws) return;
+			this.#ws = null;
+			for (const handler of this.#statusHandlers) handler(false);
 			if (!this.#closed) this.#scheduleReconnect();
 		});
 	}
@@ -80,6 +94,7 @@ export class RelayTransport implements NetTransport {
 		this.#ws = null;
 		this.#handlers.clear();
 		this.#readyHandlers.clear();
+		this.#statusHandlers.clear();
 		this.#outbox = [];
 	}
 
@@ -88,7 +103,9 @@ export class RelayTransport implements NetTransport {
 			this.#ws.send(JSON.stringify(data));
 			return;
 		}
+		if (DROP_WHILE_OFFLINE.has((data as { t?: string })?.t ?? '')) return;
 		this.#outbox.push(data);
+		if (this.#outbox.length > OUTBOX_LIMIT) this.#outbox.shift();
 	}
 
 	onMessage(handler: (data: unknown) => void): () => void {
@@ -99,6 +116,12 @@ export class RelayTransport implements NetTransport {
 	whenReady(handler: () => void) {
 		this.#readyHandlers.add(handler);
 		if (this.#ws?.readyState === WebSocket.OPEN) handler();
+	}
+
+	/** Reports the current state at once, then every open and close. */
+	onStatus(handler: (online: boolean) => void) {
+		this.#statusHandlers.add(handler);
+		handler(this.#ws?.readyState === WebSocket.OPEN);
 	}
 
 	#flushOutbox() {

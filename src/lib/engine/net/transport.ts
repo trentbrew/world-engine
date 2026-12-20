@@ -17,6 +17,8 @@ export interface NetTransport {
 	onMessage(handler: (data: unknown) => void): () => void;
 	/** Run when the transport can deliver messages (immediate for BroadcastChannel). */
 	whenReady(handler: () => void): void;
+	/** Link state, for transports that can drop. Absent means always online. */
+	onStatus?(handler: (online: boolean) => void): void;
 }
 
 /** Realtime field values to apply, keyed entityId → component → field. */

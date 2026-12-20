@@ -11,6 +11,11 @@
 		const overflow = count > MAX_VISIBLE_AVATARS ? 1 : 0;
 		return visible + overflow + 1;
 	});
+
+	const linkWarning = $derived.by(() => {
+		if (session.transportKind === 'local') return 'This browser only';
+		return session.online ? null : 'Reconnecting…';
+	});
 </script>
 
 {#if session.connected}
@@ -19,6 +24,9 @@
 			<PeerAvatarStack />
 			<ShareButton stacked stackZIndex={shareStackZIndex} />
 		</div>
+		{#if linkWarning}
+			<span class="link-warning" role="status">{linkWarning}</span>
+		{/if}
 	</div>
 {/if}
 
@@ -35,5 +43,12 @@
 		align-items: center;
 		min-width: 0;
 		position: relative;
+	}
+
+	.link-warning {
+		margin-left: 8px;
+		font-size: 11px;
+		white-space: nowrap;
+		color: var(--muted-foreground);
 	}
 </style>

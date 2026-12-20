@@ -9,7 +9,7 @@
  *   - `?net=local` — force BroadcastChannel
  *   - `?net=relay` / `?relay=<url>` — Trellis relay (`VITE_RELAY_URL` is the default URL)
  *   - dev (default) — relay via same-origin `/relay` proxy, fall back to BroadcastChannel
- *   - prod with `VITE_RELAY_URL` — relay
+ *   - prod with `VITE_RELAY_URL` — relay, retried until it connects (never falls back)
  *   - else BroadcastChannel (Vercel demo default)
  *
  * Cross-device dev: `just run` (or `pnpm dev:relay`) — no `?net=relay` required.
@@ -81,14 +81,17 @@ export async function resolveTransport(room: string): Promise<ResolvedTransport>
 		relay.connect(room);
 		const ready = await waitForRelayReady(relay, forceRelay ? RELAY_FORCE_WAIT_MS : RELAY_PROBE_MS);
 		if (ready) return { transport: relay, kind: 'relay' };
-		relay.disconnect();
-		if (!forceRelay) {
+		// A slow first connect must not strand a deployed player in same-browser mode.
+		const keepRetrying =
+			forceRelay || (import.meta.env.PROD && Boolean(import.meta.env.VITE_RELAY_URL));
+		if (!keepRetrying) {
+			relay.disconnect();
 			console.warn(
 				'[net] relay unavailable — using BroadcastChannel (same-browser tabs only). Start the relay with `just run` or `pnpm dev:relay`.'
 			);
 			return { transport: new BroadcastChannelTransport(), kind: 'local' };
 		}
-		console.warn('[net] relay forced but not connected yet — will keep retrying');
+		console.warn('[net] relay not connected yet — will keep retrying');
 		return { transport: relay, kind: 'relay' };
 	}
 
